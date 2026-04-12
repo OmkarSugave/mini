@@ -1,4 +1,5 @@
 class UserState:
+
     def __init__(
         self,
         programming=4,
@@ -12,11 +13,17 @@ class UserState:
         focus=5,
         free_hours_per_day=4,
         hobby_type="Technical",
-        stress_tolerance=5
+        stress_tolerance=5,
+
+        # 🔥 NEW FEATURES
+        age=20,
+        career_choices=None,
+        emotional_stability=5,
+        decision_making=5
     ):
 
         # ----------------------------
-        # Core Skills (0–10)
+        # Core Skills
         # ----------------------------
         self.programming = float(programming)
         self.math = float(math)
@@ -33,11 +40,19 @@ class UserState:
         self.focus = float(focus)
         self.stress_tolerance = float(stress_tolerance)
 
+        # 🔥 NEW Behavioral
+        self.emotional_stability = float(emotional_stability)
+        self.decision_making = float(decision_making)
+
         # ----------------------------
         # Lifestyle
         # ----------------------------
         self.free_hours_per_day = float(free_hours_per_day)
         self.hobby_type = hobby_type
+
+        # 🔥 NEW
+        self.age = age
+        self.career_choices = career_choices if career_choices else []
 
         # ----------------------------
         # Dynamic State
@@ -61,11 +76,33 @@ class UserState:
         self.years_passed = 0
         self.burnout = False
 
-        # Apply hobby adjustments
+        # Apply system effects
         self.apply_hobby_effect()
+        self.apply_age_effect()
 
-        # Clamp all values
+        # Clamp values
         self._clamp_attributes()
+
+    # -----------------------------------
+    # AGE EFFECT (CORE UPGRADE)
+    # -----------------------------------
+    def apply_age_effect(self):
+
+        if self.age < 20:
+            self.risk_taking += 1
+            self.stress_tolerance -= 1
+
+        elif 20 <= self.age <= 30:
+            self.focus += 1
+            self.discipline += 1
+
+        elif 30 < self.age <= 40:
+            self.stress_tolerance += 1
+            self.risk_taking -= 1
+
+        else:
+            self.stress_tolerance += 2
+            self.risk_taking -= 2
 
     # -----------------------------------
     # Hobby Effects
@@ -89,13 +126,9 @@ class UserState:
             self.adjust_stress(-0.5)
 
     # -----------------------------------
-    # Stress Adjustment (Tolerance-Based)
+    # Stress Adjustment
     # -----------------------------------
     def adjust_stress(self, amount):
-        """
-        Stress change is moderated by stress tolerance.
-        Higher tolerance reduces stress impact.
-        """
         modifier = 1 - (self.stress_tolerance / 15)
         self.stress += amount * modifier
         self._clamp_attributes()
@@ -111,6 +144,8 @@ class UserState:
             "discipline", "consistency",
             "risk_taking", "focus",
             "stress_tolerance",
+            "emotional_stability",
+            "decision_making",
             "energy", "stress"
         ]
 
@@ -132,6 +167,8 @@ class UserState:
             self.consistency,
             self.risk_taking,
             self.focus,
+            self.emotional_stability,
+            self.decision_making,
             self.energy,
             self.stress,
             self.money,

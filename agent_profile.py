@@ -1,7 +1,6 @@
 import copy
 import random
-from actions import ACTIONS
-from llm_brain import get_weekly_strategy
+import numpy as np
 
 
 class AgentProfile:
@@ -9,98 +8,102 @@ class AgentProfile:
         self.name = name
         self.priorities = priorities
         self.state = None
-        self.weekly_focus = None
+
+        # 🔥 DQN PARAMETERS
+        self.alpha = 0.01
+        self.gamma = 0.9
+        self.epsilon = 0.05
+
+        self.actions = ["study", "build_project", "network", "rest"]
+
+        # 🔥 Neural Network Weights (simple linear model)
+        self.weights = np.random.rand(4, len(self.actions))
+        self.bias = np.zeros(len(self.actions))
+
+        self.last_state_vec = None
+        self.last_action_idx = None
 
     def attach_state(self, user_state):
         self.state = copy.deepcopy(user_state)
 
-    # ---------------------------------------
-    # Weekly Strategic Thinking (LLM Layer)
-    # ---------------------------------------
-    def update_weekly_strategy(self):
+    # -----------------------------------
+    # 🔥 STATE VECTOR (NUMERIC INPUT)
+    # -----------------------------------
+    def get_state_vector(self):
 
-        try:
-            focus = get_weekly_strategy(
-                self.name,
-                self.priorities,
-                self.state
-            )
+        s = self.state
 
-            if focus in ACTIONS:
-                self.weekly_focus = focus
-            else:
-                self.weekly_focus = None
+        return np.array([
+            s.energy / 10,
+            s.stress / 10,
+            s.ai_knowledge / 10,
+            s.risk_taking / 10
+        ])
 
-        except Exception:
-            # API failure fallback
-            self.weekly_focus = None
+    # -----------------------------------
+    # 🔥 FORWARD PASS (Q VALUES)
+    # -----------------------------------
+    def predict_q(self, state_vec):
+        return np.dot(state_vec, self.weights) + self.bias
 
-    # ---------------------------------------
-    # Daily Decision Logic
-    # ---------------------------------------
+    # -----------------------------------
+    # 🔥 ACTION SELECTION
+    # -----------------------------------
     def decide_action(self):
 
-        base_weights = []
+        state_vec = self.get_state_vector()
 
-        for action in ACTIONS:
+        if random.random() < self.epsilon:
+            action_idx = random.randint(0, len(self.actions) - 1)
+        else:
+            q_values = self.predict_q(state_vec)
+            action_idx = int(np.argmax(q_values))
 
-            if action == "study":
-                base_weights.append(self.priorities["study"])
+        action = self.actions[action_idx]
 
-            elif action == "network":
-                base_weights.append(self.priorities["network"])
+        # 🔥 BEHAVIORAL OVERRIDE (IMPORTANT)
+        if self.state.energy < 3 or self.state.stress > 8:
+            action = "rest"
+            action_idx = self.actions.index("rest")
 
-            elif action == "build_project":
-                base_weights.append(self.priorities["money"])
+        self.last_state_vec = state_vec
+        self.last_action_idx = action_idx
 
-            elif action == "rest":
-                base_weights.append(0.2)
+        return action
 
-        energy = self.state.energy
-        stress = self.state.stress
-        discipline = self.state.discipline
-        focus_trait = self.state.focus
+    # -----------------------------------
+    # 🔥 TRAIN (DQN UPDATE)
+    # -----------------------------------
+    def update_q(self, reward):
 
-        modified_weights = []
+        if self.last_state_vec is None:
+            return
 
-        for i, action in enumerate(ACTIONS):
-            weight = base_weights[i]
+        current_q = self.predict_q(self.last_state_vec)
 
-            # Weekly strategic boost
-            if action == self.weekly_focus:
-                weight *= 2
+        target = current_q.copy()
 
-            # Discipline boosts productive behavior
-            if action in ["study", "build_project"]:
-                weight *= (1 + discipline / 20)
+        # Bellman update
+        target[self.last_action_idx] = reward + self.gamma * np.max(current_q)
 
-            # Focus increases study likelihood
-            if action == "study":
-                weight *= (1 + focus_trait / 25)
+        # Gradient update
+        error = target - current_q
 
-            # Low energy bias toward rest
-            if energy < 3:
-                if action == "rest":
-                    weight *= 3
-                else:
-                    weight *= 0.5
+        self.weights += self.alpha * np.outer(self.last_state_vec, error)
+        self.bias += self.alpha * error
 
-            # High stress bias toward rest
-            if stress > 7:
-                if action == "rest":
-                    weight *= 4
-                else:
-                    weight *= 0.3
-
-            modified_weights.append(weight)
-
-        chosen_action = random.choices(ACTIONS, weights=modified_weights)[0]
-        return chosen_action
+    # -----------------------------------
+    # 🔥 DISPLAY MODEL INFO
+    # -----------------------------------
+    def get_model_info(self):
+        return {
+            "weights": self.weights.tolist(),
+            "bias": self.bias.tolist()
+        }
 
     def summary(self):
         return {
             "name": self.name,
             "priorities": self.priorities,
-            "weekly_focus": self.weekly_focus,
             "state": self.state.summary()
         }

@@ -15,7 +15,13 @@ def create_user(
     focus,
     free_hours_per_day,
     hobby_type,
-    stress_tolerance
+    stress_tolerance,
+
+    # 🔥 NEW PARAMETERS
+    age,
+    career_choices,
+    emotional_stability,
+    decision_making
 ):
     """
     Factory function to create UserState
@@ -33,5 +39,11 @@ def create_user(
         focus=focus,
         free_hours_per_day=free_hours_per_day,
         hobby_type=hobby_type,
-        stress_tolerance=stress_tolerance
+        stress_tolerance=stress_tolerance,
+
+        # 🔥 NEW
+        age=age,
+        career_choices=career_choices,
+        emotional_stability=emotional_stability,
+        decision_making=decision_making
     )

@@ -1,17 +1,10 @@
 from world_rules import apply_action, check_milestones, yearly_evaluation
 from environment import Environment
+from llm_brain import get_weekly_strategy
+from reward import compute_reward
 
 
 def run_simulation(agent, years=3, verbose=False, use_llm=False):
-    """
-    Multi-year life simulation engine.
-
-    Parameters:
-        agent     : AgentProfile instance
-        years     : number of simulated years
-        verbose   : print logs if True
-        use_llm   : enable weekly AI strategic thinking
-    """
 
     env = Environment()
     current_env = "Stable"
@@ -20,77 +13,132 @@ def run_simulation(agent, years=3, verbose=False, use_llm=False):
 
     for day in range(1, total_days + 1):
 
-        # ---------------------------------------
-        # Weekly Strategic Thinking (Optional)
-        # ---------------------------------------
-        if use_llm and day % 7 == 1:
-            agent.update_weekly_strategy()
+        state = agent.state
 
-        # ---------------------------------------
-        # Daily Decision
-        # ---------------------------------------
+        # -----------------------------------
+        # 🔥 AGE-BASED PRODUCTIVITY
+        # -----------------------------------
+        if state.age < 20:
+            productivity_factor = 0.9
+        elif 20 <= state.age <= 30:
+            productivity_factor = 1.1
+        elif 30 < state.age <= 40:
+            productivity_factor = 1.0
+        else:
+            productivity_factor = 0.8
+
+        # -----------------------------------
+        # 🔥 DECISION BOOST
+        # -----------------------------------
+        decision_bonus = 1 + (state.decision_making / 20)
+
+        # -----------------------------------
+        # 🔥 ACTION SELECTION (RL)
+        # -----------------------------------
         action = agent.decide_action()
 
-        # ---------------------------------------
-        # Apply Daily Effects
-        # ---------------------------------------
-        agent.state = apply_action(agent.state, action)
-
-        # ---------------------------------------
-        # Check Milestones (Environment Aware)
-        # ---------------------------------------
-        agent.state = check_milestones(agent.state, current_env)
-
-        # Optional logging
-        if verbose and day % 30 == 0:
-            print(
-                f"Day {day} | {agent.name} | "
-                f"Action: {action} | "
-                f"Money: {round(agent.state.money, 2)} | "
-                f"Stress: {round(agent.state.stress, 2)}"
+        # Optional LLM override
+        if use_llm and day % 7 == 0:
+            action = get_weekly_strategy(
+                agent.name,
+                agent.priorities,
+                state
             )
 
-        # ---------------------------------------
-        # Yearly Updates
-        # ---------------------------------------
+        # -----------------------------------
+        # APPLY ACTION
+        # -----------------------------------
+        state = apply_action(state, action)
+
+        # -----------------------------------
+        # 🔥 PRODUCTIVITY EFFECT
+        # -----------------------------------
+        if action in ["study", "build_project"]:
+            state.ai_knowledge += 0.05 * productivity_factor * decision_bonus
+            state.programming += 0.05 * productivity_factor
+
+        if action == "network":
+            state.network_connections += int(1 * decision_bonus)
+
+        # -----------------------------------
+        # 🔥 EMOTIONAL STABILITY EFFECT
+        # -----------------------------------
+        stress_reduction = state.emotional_stability / 15
+        state.stress -= stress_reduction * 0.3
+
+        # -----------------------------------
+        # 🔥 STRESS → PERFORMANCE DROP
+        # -----------------------------------
+        if state.stress > 7:
+            state.energy -= 0.5
+            state.focus -= 0.2
+
+        # -----------------------------------
+        # 🔥 LOW ENERGY PENALTY
+        # -----------------------------------
+        if state.energy < 3:
+            state.stress += 0.5
+
+        # Clamp values
+        state.energy = max(0, min(state.energy, 10))
+        state.stress = max(0, min(state.stress, 10))
+        state.focus = max(0, min(state.focus, 10))
+
+        # -----------------------------------
+        # APPLY MILESTONES
+        # -----------------------------------
+        state = check_milestones(state, current_env)
+
+        # -----------------------------------
+        # 🔥 REWARD (CORE RL)
+        # -----------------------------------
+        reward = compute_reward(state, action)
+
+        # 🔥 LEARNING STEP (CRITICAL)
+        agent.update_q(reward)
+
+        # -----------------------------------
+        # YEARLY UPDATE
+        # -----------------------------------
         if day % 365 == 0:
 
-            # Update macro environment
             current_env = env.update_year()
 
-            # Structured yearly evaluation
-            agent.state = yearly_evaluation(agent.state)
+            state = yearly_evaluation(state)
 
-            # Apply macroeconomic shock
+            # Environment effects
             if current_env == "Recession":
-                agent.state.money *= 0.8
-                agent.state.adjust_stress(1)
+                state.money *= 0.8
+                state.stress += 1
 
             elif current_env == "AI_Boom":
-                agent.state.money += 500000
-                agent.state.ai_knowledge += 0.5
+                state.ai_knowledge += 0.5
 
             elif current_env == "Funding_Winter":
-                agent.state.money *= 0.9
-                agent.state.adjust_stress(0.5)
+                state.stress += 0.5
 
             if verbose:
-                print("\n----------------------------------")
-                print(f"Year {agent.state.years_passed} Completed")
+                print("\n--------------------------")
+                print(f"Year {state.years_passed}")
                 print(f"Environment: {current_env}")
-                print(f"Career Level: {agent.state.career_level}")
-                print(f"Money: {round(agent.state.money, 2)}")
-                print("----------------------------------\n")
+                print(f"Career Level: {state.career_level}")
+                print(f"Stress: {round(state.stress, 2)}")
+                print("--------------------------\n")
 
-        # ---------------------------------------
-        # Burnout Check
-        # ---------------------------------------
-        if agent.state.burnout:
+        # -----------------------------------
+        # 🔥 ADVANCED BURNOUT CHECK
+        # -----------------------------------
+        if (
+            state.stress > (8 - state.stress_tolerance / 2)
+            and state.energy < 2
+        ):
+            state.burnout = True
+
+        if state.burnout:
             if verbose:
-                print(
-                    f"{agent.name} burned out in year "
-                    f"{agent.state.years_passed}"
-                )
+                print(f"{agent.name} burned out")
             break
+
+        agent.state = state
 
     return agent.state

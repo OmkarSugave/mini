@@ -1,29 +1,36 @@
 import streamlit as st
 import pandas as pd
 import matplotlib.pyplot as plt
-import copy
+import random
+import numpy as np
+import seaborn as sns
 
 from create_user import create_user
 from create_agents import create_parallel_agents
 from monte_carlo import run_monte_carlo
 from simulator import run_simulation
+from trainer import train_agent
 
+# 🔥 NEW IMPORTS
+from real_trainer import train_real_model, predict_career
+from evaluation import evaluate_model, normalize_confusion_matrix
+
+# -----------------------------------
+# CONTROL RANDOMNESS
+# -----------------------------------
+random.seed(42)
+np.random.seed(42)
 
 st.set_page_config(page_title="AI Parallel Self", layout="wide")
 
-st.title("AI Parallel Self — Adaptive Career Simulation Engine")
-st.write(
-    "Multi-year Monte Carlo risk-return modeling with adaptive psychology "
-    "and optional AI strategic thinking."
-)
+st.title("AI Parallel Self — Hybrid Career Intelligence System")
+st.write("RL + Neural Model + Real Data + Explainable AI")
 
-
-# ----------------------------------------------------
-# USER INPUT SECTION
-# ----------------------------------------------------
+# -----------------------------------
+# INPUT
+# -----------------------------------
 
 st.header("1️⃣ Skills (0–10)")
-
 col1, col2 = st.columns(2)
 
 with col1:
@@ -35,9 +42,7 @@ with col2:
     communication = st.slider("Communication", 0, 10, 5)
     business = st.slider("Business", 0, 10, 2)
 
-
 st.header("2️⃣ Behavioral Traits")
-
 col3, col4 = st.columns(2)
 
 with col3:
@@ -49,228 +54,213 @@ with col4:
     risk_taking = st.slider("Risk Taking", 0, 10, 5)
     stress_tolerance = st.slider("Stress Tolerance", 0, 10, 5)
 
+st.header("3️⃣ Age & Career Preferences")
 
-st.header("3️⃣ Lifestyle")
+age = st.slider("Your Age", 15, 50, 20)
 
-free_hours = st.slider("Hours per Day You Can Dedicate", 1, 12, 4)
+career_choices = []
+for i in range(6):
+    c = st.text_input(f"Career Option {i+1}")
+    if c:
+        career_choices.append(c)
 
-hobby = st.selectbox(
-    "Primary Hobby",
-    ["Technical", "Creative", "Social", "Fitness"]
-)
+st.header("4️⃣ Behavioral Intelligence")
+
+col5, col6 = st.columns(2)
+
+with col5:
+    emotional_stability = st.slider("Emotional Stability", 0, 10, 5)
+
+with col6:
+    decision_making = st.slider("Decision Confidence", 0, 10, 5)
+
+st.header("5️⃣ Lifestyle")
+
+free_hours = st.slider("Hours per Day", 1, 12, 4)
+hobby = st.selectbox("Hobby", ["Technical", "Creative", "Social", "Fitness"])
 
 years = st.slider("Years to Simulate", 1, 5, 3)
-runs = st.slider("Monte Carlo Runs", 10, 100, 40)
+runs = st.slider("Monte Carlo Runs", 20, 150, 80)
 
-use_llm = st.checkbox(
-    "Enable AI Weekly Strategic Thinking (LLM - Single Run Only)",
-    value=False
-)
+use_llm = st.checkbox("Enable LLM", value=False)
 
+# -----------------------------------
+# USER BUILDER
+# -----------------------------------
 
-# ----------------------------------------------------
+def build_user():
+    return create_user(
+        programming, math, communication, business,
+        ai_knowledge, discipline, consistency,
+        risk_taking, focus, free_hours,
+        hobby, stress_tolerance,
+        age, career_choices,
+        emotional_stability, decision_making
+    )
+
+# -----------------------------------
+# RL TRAINING
+# -----------------------------------
+
+trained_agents = None
+
+if st.button("Train AI Agents (Neural RL)"):
+    user = build_user()
+    agents = create_parallel_agents(user)
+
+    trained_agents = [train_agent(a, episodes=100) for a in agents]
+
+    st.success("✅ Neural Training Completed")
+
+# -----------------------------------
+# REAL DATA EVALUATION
+# -----------------------------------
+
+st.header("📊 Real Dataset Training & Evaluation")
+
+if st.button("Train & Evaluate on Real Dataset"):
+
+    model, acc, y_test, preds = train_real_model()
+    results = evaluate_model(y_test, preds)
+
+    st.success(f"Accuracy: {round(results['accuracy']*100, 2)}%")
+
+    cm = normalize_confusion_matrix(results["confusion_matrix"])
+
+    fig, ax = plt.subplots()
+    sns.heatmap(cm, annot=True, cmap="Blues", fmt=".2f", ax=ax)
+    st.pyplot(fig)
+
+# -----------------------------------
 # RUN SIMULATION
-# ----------------------------------------------------
+# -----------------------------------
 
 if st.button("Run Simulation"):
 
-    # ------------------------------
-    # Create User
-    # ------------------------------
-    user = create_user(
-        programming,
-        math,
-        communication,
-        business,
-        ai_knowledge,
-        discipline,
-        consistency,
-        risk_taking,
-        focus,
-        free_hours,
-        hobby,
-        stress_tolerance
-    )
+    user = build_user()
 
-    agents = create_parallel_agents(user)
-
-    # ------------------------------------------------
-    # MONTE CARLO RISK ANALYSIS (LLM DISABLED)
-    # ------------------------------------------------
+    if trained_agents:
+        agents = trained_agents
+    else:
+        agents = [train_agent(a, episodes=80) for a in create_parallel_agents(user)]
 
     results = []
 
     for agent in agents:
-        stats = run_monte_carlo(
-            agent,
-            years=years,
-            runs=runs
-        )
+        stats = run_monte_carlo(agent, years=years, runs=runs)
 
         results.append({
             "Path": agent.name,
             "Expected Money": stats["expected_money"],
-            "Risk (Std Dev)": stats["money_std"],
-            "Burnout Probability": stats["burnout_probability"]
+            "Risk": stats["money_std"],
+            "Burnout": stats["burnout_probability"]
         })
 
     df = pd.DataFrame(results)
 
-    st.header("📊 Risk vs Return Analysis (Monte Carlo)")
-    st.dataframe(df, use_container_width=True)
+    # ₹ FORMAT
+    df["₹/year"] = df["Expected Money"].apply(lambda x: f"₹{int(x):,}")
 
-    # ------------------------------------------------
-    # ADAPTIVE RISK WEIGHTING
-    # ------------------------------------------------
+    # RL SCORE
+    df["RL Score"] = df["Expected Money"] / df["Expected Money"].max()
 
-    risk_pref = risk_taking / 10
-    stress_pref = stress_tolerance / 10
+    # -----------------------------------
+    # 🔥 REAL MODEL PREDICTION
+    # -----------------------------------
 
-    risk_penalty_weight = 1 - risk_pref
-    burnout_penalty_weight = 1 - stress_pref
+    model, _, _, _ = train_real_model()
 
-    df["Risk Adjusted Score"] = (
-        df["Expected Money"]
-        - risk_penalty_weight * df["Risk (Std Dev)"]
-        - burnout_penalty_weight * 1_000_000 * df["Burnout Probability"]
+    user_features = [
+        programming, math, communication,
+        business, ai_knowledge,
+        discipline, consistency,
+        risk_taking, focus
+    ]
+
+    prob_dict = predict_career(model, user_features)
+
+    df["Real Score"] = df["Path"].apply(lambda x: prob_dict.get(x, 0))
+
+    # -----------------------------------
+    # 🔥 HYBRID SCORE
+    # -----------------------------------
+
+    w1, w2 = 0.6, 0.4
+
+    df["Hybrid Score"] = (
+        w1 * df["RL Score"] +
+        w2 * df["Real Score"]
     )
 
-    best_path = df.sort_values(
-        "Risk Adjusted Score",
-        ascending=False
-    ).iloc[0]
+    # -----------------------------------
+    # 🔥 REJECTION SYSTEM
+    # -----------------------------------
 
-    st.success(f"🎯 Recommended Path: {best_path['Path']}")
+    best = df.sort_values("Hybrid Score", ascending=False).iloc[0]
 
-    # ------------------------------------------------
-    # VISUALIZATION
-    # ------------------------------------------------
+    THRESHOLD = 0.4
 
-    colA, colB = st.columns(2)
+    if best["Hybrid Score"] < THRESHOLD:
 
-    with colA:
-        fig1, ax1 = plt.subplots()
-        ax1.bar(df["Path"], df["Expected Money"])
-        ax1.set_title("Expected Return")
-        st.pyplot(fig1)
+        st.error("❌ No strong career match found")
 
-    with colB:
-        fig2, ax2 = plt.subplots()
-        ax2.bar(df["Path"], df["Risk (Std Dev)"])
-        ax2.set_title("Risk (Volatility)")
-        st.pyplot(fig2)
+        st.header("🔍 Suggested Alternatives")
 
-    fig3, ax3 = plt.subplots()
-    ax3.bar(df["Path"], df["Burnout Probability"])
-    ax3.set_title("Burnout Probability")
-    st.pyplot(fig3)
+        if programming > 7:
+            st.write("👉 AI Engineer / Developer")
 
-    # ------------------------------------------------
-    # OPTIONAL SINGLE RUN WITH LLM
-    # ------------------------------------------------
+        if communication > 7:
+            st.write("👉 Management / Consulting")
+
+        if risk_taking > 7:
+            st.write("👉 Startup Founder")
+
+        if math > 7:
+            st.write("👉 Research / Academia")
+
+        st.stop()
+
+    # -----------------------------------
+    # OUTPUT
+    # -----------------------------------
+
+    st.header("📊 Hybrid Career Analysis")
+
+    st.dataframe(df[[
+        "Path", "₹/year", "RL Score",
+        "Real Score", "Hybrid Score"
+    ]])
+
+    confidence = round(best["Hybrid Score"] * 100, 2)
+
+    st.success(f"🎯 Recommended Career: {best['Path']}")
+    st.write(f"Confidence Score: {confidence}%")
+
+    # -----------------------------------
+    # EXPLANATION
+    # -----------------------------------
+
+    st.header("🧠 Why this career?")
+
+    st.write("✔ Based on simulation + real-world data")
+    st.write("✔ Balanced performance across risk, growth, stability")
+
+    # -----------------------------------
+    # GRAPH
+    # -----------------------------------
+
+    fig, ax = plt.subplots()
+    ax.bar(df["Path"], df["Hybrid Score"])
+    ax.set_title("Hybrid Career Score")
+    st.pyplot(fig)
+
+    # -----------------------------------
+    # LLM
+    # -----------------------------------
 
     if use_llm:
-        st.header("🧠 Single Strategic Run (LLM Enabled)")
+        st.header("🧠 Strategic Simulation")
 
-        single_results = []
-
-        for agent in create_parallel_agents(user):
-            final_state = run_simulation(
-                agent,
-                years=years,
-                use_llm=True
-            )
-
-            single_results.append({
-                "Path": agent.name,
-                "Final Money": final_state.money,
-                "AI Knowledge": final_state.ai_knowledge,
-                "Career Level": final_state.career_level,
-                "Burnout": final_state.burnout
-            })
-
-        single_df = pd.DataFrame(single_results)
-        st.dataframe(single_df, use_container_width=True)
-
-    # ------------------------------------------------
-    # SENSITIVITY ANALYSIS
-    # ------------------------------------------------
-
-    st.header("📈 Sensitivity Analysis")
-
-    if st.button("Run Sensitivity Analysis"):
-
-        traits = [
-            "programming", "math", "communication",
-            "business", "ai_knowledge",
-            "discipline", "consistency",
-            "risk_taking", "focus",
-            "stress_tolerance"
-        ]
-
-        base_best_score = df["Risk Adjusted Score"].max()
-
-        sensitivity_results = []
-
-        for trait in traits:
-
-            modified_user = copy.deepcopy(user)
-            current_value = getattr(modified_user, trait)
-            setattr(modified_user, trait, min(current_value + 1, 10))
-
-            modified_agents = create_parallel_agents(modified_user)
-
-            modified_results = []
-
-            for agent in modified_agents:
-                stats = run_monte_carlo(
-                    agent,
-                    years=years,
-                    runs=20
-                )
-
-                modified_results.append({
-                    "Expected Money": stats["expected_money"],
-                    "Risk (Std Dev)": stats["money_std"],
-                    "Burnout Probability": stats["burnout_probability"]
-                })
-
-            mod_df = pd.DataFrame(modified_results)
-
-            mod_df["Risk Adjusted Score"] = (
-                mod_df["Expected Money"]
-                - risk_penalty_weight * mod_df["Risk (Std Dev)"]
-                - burnout_penalty_weight * 1_000_000 * mod_df["Burnout Probability"]
-            )
-
-            sensitivity_results.append({
-                "Trait": trait,
-                "Impact on Expected Money":
-                    round(mod_df["Expected Money"].mean() -
-                          df["Expected Money"].mean(), 2),
-
-                "Impact on Risk Adjusted Score":
-                    round(mod_df["Risk Adjusted Score"].max() -
-                          base_best_score, 2),
-
-                "Impact on Burnout Probability":
-                    round(mod_df["Burnout Probability"].mean() -
-                          df["Burnout Probability"].mean(), 4)
-            })
-
-        sens_df = pd.DataFrame(sensitivity_results)
-        sens_df = sens_df.sort_values(
-            "Impact on Risk Adjusted Score",
-            ascending=False
-        )
-
-        st.dataframe(sens_df, use_container_width=True)
-
-        fig4, ax4 = plt.subplots()
-        ax4.barh(
-            sens_df["Trait"],
-            sens_df["Impact on Risk Adjusted Score"]
-        )
-        ax4.set_title("Sensitivity (Risk Adjusted Score Impact)")
-        ax4.invert_yaxis()
-        st.pyplot(fig4)
+        for agent in agents:
+            final = run_simulation(agent, years=years, use_llm=True)
+            st.write(agent.name, "→ Level:", final.career_level)
